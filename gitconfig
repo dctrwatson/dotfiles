@@ -13,7 +13,7 @@
   subtree-add = "!f() { if [ \"$#\" -ne 3 ]; then echo \"usage: git subtree-add <repository> <prefix> <ref>\" >&2; return 2; fi; git subtree add --prefix=\"$2\" \"$1\" \"$3\" --squash; }; f"
   subtree-pull = "!f() { if [ \"$#\" -ne 3 ]; then echo \"usage: git subtree-pull <repository> <prefix> <ref>\" >&2; return 2; fi; git subtree pull --prefix=\"$2\" \"$1\" \"$3\" --squash; }; f"
 
-  prune-branches = "!f() { git fetch --prune && git for-each-ref --format='%(refname:short) %(upstream:track)' refs/heads | awk '$2 == \"[gone]\" { print $1 }' | while IFS= read -r branch; do git branch -D -- \"$branch\"; done; }; f"
+  prune-branches = "!f() { git prune-worktrees && git for-each-ref --format='%(refname:short) %(upstream:track)' refs/heads | awk '$2 == \"[gone]\" { print $1 }' | while IFS= read -r branch; do git branch -D -- \"$branch\"; done; }; f"
 
 [format]
   pretty = %C(magenta reverse)%h%Creset %Cgreen[%cr]%Creset (%an) %s

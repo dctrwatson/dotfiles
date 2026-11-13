@@ -63,4 +63,23 @@ for name in repo dirty untracked locked active current never-pushed local-upstre
   [ -d "$path" ]
 done
 git show-ref --verify --quiet refs/heads/clean
+
+# The prune-branches alias must remove worktrees before deleting their branches.
+alias_value=$(git config --file "$(dirname -- "$script")/../gitconfig" alias.prune-branches)
+git init -q -b main "$tmp/combined-repo"
+cd -- "$tmp/combined-repo"
+git config user.name Test
+git config user.email test@example.com
+git -c commit.gpgsign=false commit -qm initial --allow-empty
+git remote add origin "$tmp/remote"
+git worktree add -qb combined "$tmp/combined tree"
+git push -qu origin combined
+git --git-dir="$tmp/remote" update-ref -d refs/heads/combined
+PATH="$(dirname -- "$script"):$PATH" git -c "alias.prune-branches=$alias_value" prune-branches
+[ ! -d "$tmp/combined tree" ]
+if git show-ref --verify --quiet refs/heads/combined; then
+  echo 'Expected prune-branches to delete the branch too' >&2
+  exit 1
+fi
+[ -d "$tmp/combined-repo" ]
 printf 'All prune-worktrees tests passed.\n'
