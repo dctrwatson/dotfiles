@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  printf 'Usage: git prune-worktrees [--dry-run] [<base>]\n\n'
+  printf 'Fetch all remotes, then remove clean worktrees merged into <base>.\n'
+  printf 'The base defaults to origin/HEAD. Local branches are kept.\n'
+  printf 'Main, current, locked, and detached worktrees are always kept.\n'
+}
+
+dry_run=false
+base=
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -n|--dry-run) dry_run=true ;;
+    -h|--help) usage; exit 0 ;;
+    -*) usage >&2; exit 2 ;;
+    *)
+      if [ -n "$base" ]; then usage >&2; exit 2; fi
+      base=$1
+      ;;
+  esac
+  shift
+done
+
+git fetch --all --prune
+base=${base:-origin/HEAD}
+if ! base_commit=$(git rev-parse --verify --end-of-options "${base}^{commit}"); then
+  printf 'Cannot resolve %s; specify a base, e.g. git prune-worktrees origin/main\n' "$base" >&2
+  exit 1
+fi
+current=$(git rev-parse --show-toplevel 2>/dev/null || true)
+records=$(mktemp)
+trap 'rm -f -- "$records"' EXIT
+git worktree list --porcelain -z > "$records"
+
+first=true
+path=
+head=
+branch=
+locked=false
+result=0
+while IFS= read -r -d '' field; do
+  case "$field" in
+    'worktree '*) path=${field#worktree } ;;
+    'HEAD '*) head=${field#HEAD } ;;
+    'branch '*) branch=${field#branch } ;;
+    locked|locked\ *) locked=true ;;
+    '')
+      if ! "$first" && [ "$path" != "$current" ] && ! "$locked" && [ -n "$branch" ] &&
+          git merge-base --is-ancestor "$head" "$base_commit"; then
+        # Include untracked files; removal also refuses ignored files and submodules.
+        if ! status=$(git -C "$path" status --porcelain --untracked-files=all); then
+          printf 'Skipping unavailable worktree: %s\n' "$path" >&2
+        elif [ -n "$status" ]; then
+          printf 'Skipping dirty worktree: %s\n' "$path"
+        elif "$dry_run"; then
+          printf 'Would remove %s (%s)\n' "$path" "${branch#refs/heads/}"
+        else
+          printf 'Removing %s (%s)\n' "$path" "${branch#refs/heads/}"
+          git worktree remove -- "$path" || result=1
+        fi
+      fi
+      first=false
+      path=
+      head=
+      branch=
+      locked=false
+      ;;
+  esac
+done < "$records"
+exit "$result"
