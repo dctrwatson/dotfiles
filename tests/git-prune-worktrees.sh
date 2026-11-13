@@ -9,36 +9,55 @@ trap 'rm -rf -- "$tmp"' EXIT
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 
+git init -q --bare "$tmp/remote"
 git init -q -b main "$tmp/repo"
 cd -- "$tmp/repo"
 git config user.name Test
 git config user.email test@example.com
 git -c commit.gpgsign=false commit -qm initial --allow-empty
-for name in clean dirty untracked locked unmerged current; do
+git remote add origin "$tmp/remote"
+git push -qu origin main
+for name in clean dirty untracked locked active current never-pushed local-upstream; do
   git worktree add -qb "$name" "$tmp/$name tree"
+  case "$name" in
+    never-pushed|local-upstream) ;;
+    *) git push -qu origin "$name" ;;
+  esac
 done
+git branch --set-upstream-to=main local-upstream
 git worktree add -q --detach "$tmp/detached"
 git worktree lock "$tmp/locked tree"
 printf dirty > "$tmp/dirty tree/file"
 git -C "$tmp/dirty tree" add file
 printf untracked > "$tmp/untracked tree/file"
-git -C "$tmp/unmerged tree" -c commit.gpgsign=false commit -qm unmerged --allow-empty
 
-# Missing default ref must fail without removing anything.
-if "$script" > "$tmp/missing.log" 2>&1; then
-  echo 'Expected missing origin/HEAD to fail' >&2
-  exit 1
-fi
-[ -d "$tmp/clean tree" ]
+# Use an actual multi-commit squash merge, with the branch deleted remotely.
+printf first > "$tmp/clean tree/file"
+git -C "$tmp/clean tree" add file
+git -C "$tmp/clean tree" -c commit.gpgsign=false commit -qm first
+printf second >> "$tmp/clean tree/file"
+git -C "$tmp/clean tree" -c commit.gpgsign=false commit -qam second
+git push -q origin clean
+git merge --squash clean
+git -c commit.gpgsign=false commit -qm squash
+# Delete refs directly so only the script's fetch prunes local tracking refs.
+for name in main clean dirty untracked locked current; do
+  git --git-dir="$tmp/remote" update-ref -d "refs/heads/$name"
+done
+git show-ref --verify --quiet refs/remotes/origin/clean
 
 # Run from a linked worktree to ensure the caller is protected too.
 cd -- "$tmp/current tree"
-"$script" --dry-run main > "$tmp/dry-run.log"
+"$script" --dry-run > "$tmp/dry-run.log"
 grep -F "Would remove $tmp/clean tree (clean)" "$tmp/dry-run.log"
 [ -d "$tmp/clean tree" ]
-"$script" main
+if git show-ref --verify --quiet refs/remotes/origin/clean; then
+  echo 'Expected fetch to prune the deleted upstream' >&2
+  exit 1
+fi
+"$script"
 [ ! -d "$tmp/clean tree" ]
-for name in repo dirty untracked locked unmerged current detached; do
+for name in repo dirty untracked locked active current never-pushed local-upstream detached; do
   path="$tmp/$name tree"
   case "$name" in repo|detached) path="$tmp/$name" ;; esac
   [ -d "$path" ]

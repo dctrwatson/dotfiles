@@ -2,53 +2,49 @@
 set -euo pipefail
 
 usage() {
-  printf 'Usage: git prune-worktrees [--dry-run] [<base>]\n\n'
-  printf 'Fetch all remotes, then remove clean worktrees merged into <base>.\n'
-  printf 'The base defaults to origin/HEAD. Local branches are kept.\n'
-  printf 'Main, current, locked, and detached worktrees are always kept.\n'
+  printf 'Usage: git prune-worktrees [--dry-run]\n\n'
+  printf 'Fetch all remotes, then remove clean worktrees whose remote upstream is gone.\n'
+  printf 'Main, current, locked, detached, and never-pushed worktrees are kept.\n'
+  printf 'Local branches are kept. A deleted upstream does not guarantee a merge.\n'
 }
 
 dry_run=false
-base=
-while [ "$#" -gt 0 ]; do
-  case "$1" in
+for arg in "$@"; do
+  case "$arg" in
     -n|--dry-run) dry_run=true ;;
     -h|--help) usage; exit 0 ;;
-    -*) usage >&2; exit 2 ;;
-    *)
-      if [ -n "$base" ]; then usage >&2; exit 2; fi
-      base=$1
-      ;;
+    *) usage >&2; exit 2 ;;
   esac
-  shift
 done
 
 git fetch --all --prune
-base=${base:-origin/HEAD}
-if ! base_commit=$(git rev-parse --verify --end-of-options "${base}^{commit}"); then
-  printf 'Cannot resolve %s; specify a base, e.g. git prune-worktrees origin/main\n' "$base" >&2
-  exit 1
-fi
 current=$(git rev-parse --show-toplevel 2>/dev/null || true)
 records=$(mktemp)
 trap 'rm -f -- "$records"' EXIT
 git worktree list --porcelain -z > "$records"
 
+upstream_is_gone() {
+  local upstream
+  upstream=$(git for-each-ref --format='%(upstream)' "$branch")
+  case "$upstream" in
+    refs/remotes/*) ! git show-ref --verify --quiet "$upstream" ;;
+    *) return 1 ;;
+  esac
+}
+
 first=true
 path=
-head=
 branch=
 locked=false
 result=0
 while IFS= read -r -d '' field; do
   case "$field" in
     'worktree '*) path=${field#worktree } ;;
-    'HEAD '*) head=${field#HEAD } ;;
     'branch '*) branch=${field#branch } ;;
     locked|locked\ *) locked=true ;;
     '')
       if ! "$first" && [ "$path" != "$current" ] && ! "$locked" && [ -n "$branch" ] &&
-          git merge-base --is-ancestor "$head" "$base_commit"; then
+          upstream_is_gone; then
         # Include untracked files; removal also refuses ignored files and submodules.
         if ! status=$(git -C "$path" status --porcelain --untracked-files=all); then
           printf 'Skipping unavailable worktree: %s\n' "$path" >&2
@@ -63,7 +59,6 @@ while IFS= read -r -d '' field; do
       fi
       first=false
       path=
-      head=
       branch=
       locked=false
       ;;
