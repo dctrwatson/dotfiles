@@ -50,6 +50,23 @@ if [ -x /Applications/Tailscale.app/Contents/MacOS/Tailscale ]; then
   alias tailscale="/Applications/Tailscale.app/Contents/MacOS/Tailscale"
 fi
 
+# Create a branch from origin/main and enter its new worktree.
+gwt() {
+    if [ "$#" -ne 1 ] ; then
+        echo "Usage: gwt <new-branch>" >&2
+        return 1
+    fi
+
+    local common_dir worktree
+    git check-ref-format --branch "$1" >/dev/null || return
+    common_dir=$(git rev-parse --path-format=absolute --git-common-dir) || return
+    worktree="${common_dir}/pi-worktrees/$1"
+
+    git fetch origin || return
+    git worktree add --no-track -b "$1" "$worktree" origin/main || return
+    cd -- "$worktree"
+}
+
 # prompt
 if hash tput &>/dev/null && tput setaf 1 &>/dev/null ; then
   CLEAR="\[\e[0m\]"
