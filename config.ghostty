@@ -11,7 +11,7 @@ macos-window-shadow = false
 mouse-hide-while-typing = true
 focus-follows-mouse = true
 
-copy-on-select = clipboard
+copy-on-select = both
 right-click-action = ignore
 
 scrollback-limit = 104857600
