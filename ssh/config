@@ -1,3 +1,5 @@
+IgnoreUnknown WarnWeakCrypto
+
 Include ~/.orbstack/ssh/config
 
 Include ~/.ssh/local_config
@@ -6,7 +8,7 @@ Host *
   AddKeysToAgent yes
   IdentitiesOnly yes
   PasswordAuthentication no
-  ChallengeResponseAuthentication no
+  KbdInteractiveAuthentication no
   ForwardAgent no
   Compression yes
   ServerAliveCountMax 4
@@ -15,7 +17,24 @@ Host *
   ControlPath ~/.ssh/control/%C
   ControlPersist 8h
 
-  KexAlgorithms curve25519-sha256@libssh.org,ecdh-sha2-nistp521,ecdh-sha2-nistp384,ecdh-sha2-nistp256,diffie-hellman-group-exchange-sha256
-  HostKeyAlgorithms ssh-ed25519-cert-v01@openssh.com,ssh-rsa-cert-v01@openssh.com,ssh-ed25519,ssh-rsa,ecdsa-sha2-nistp521-cert-v01@openssh.com,ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp256-cert-v01@openssh.com,ecdsa-sha2-nistp521,ecdsa-sha2-nistp384,ecdsa-sha2-nistp256
-  Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com,aes256-ctr,aes192-ctr,aes128-ctr
-  MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com,umac-128-etm@openssh.com,hmac-sha2-512,hmac-sha2-256,umac-128@openssh.com
+  # Key Exchange: remove P-256, standalone X25519, DH group-exchange, and DH group14.
+  # - 9.9 resolves to: sntrup761*, mlkem768x25519-sha256, nistp384/521, dh-group16/18
+  # - 10.6+ resolves to: mlkem768x25519-sha256 first, sntrup761*, nistp384/521, plus future PQ KEX
+  KexAlgorithms -ecdh-sha2-nistp256,curve25519-sha256,curve25519-sha256@libssh.org,diffie-hellman-group-exchange-sha256,diffie-hellman-group14-sha256
+
+  # Host Keys: remove all P-256 variants and SHA-1 ssh-rsa.
+  # - 9.9 resolves to: ed25519*, nistp384/521*, rsa-sha2-512/256*
+  # - 10.6+ automatically retains ssh-mldsa44-ed25519* (and future PQ key types)
+  HostKeyAlgorithms -*nistp256*,ssh-rsa,ssh-rsa-cert-v01@openssh.com
+
+  # Ciphers: remove 128-bit and 192-bit modes, keeping 256-bit AEAD + aes256-ctr.
+  Ciphers -aes128-*,aes192-*
+
+  # MACs: remove SHA-1, 64-bit UMAC, and non-ETM MACs (exact names leave -etm@openssh.com intact).
+  MACs -*sha1*,umac-64*,hmac-sha2-256,hmac-sha2-512,umac-128@openssh.com
+
+  # Client Auth Keys: strips ecdsa-sha2-nistp256*, sk-ecdsa-sha2-nistp256*, and SHA-1 ssh-rsa.
+  # Automatically retains ssh-mldsa44-ed25519* on OpenSSH 10.6+.
+  # Note: If you rely on a FIDO2 key that only supports ecdsa-sk (P-256), change
+  # -*nistp256* to -ecdsa-sha2-nistp256* until you migrate to ed25519-sk.
+  PubkeyAcceptedAlgorithms -*nistp256*,ssh-rsa,ssh-rsa-cert-v01@openssh.com
