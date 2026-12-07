@@ -2,6 +2,7 @@ tap "buildkite/buildkite", trusted: true
 tap "depot/tap", trusted: true
 tap "homebrew/bundle"
 tap "homebrew/services"
+tap "matcra587/tap"
 tap "peak/tap", trusted: true
 tap "vectordotdev/brew", trusted: true
 # Asciicast to GIF converter
@@ -16,8 +17,6 @@ brew "asciinema"
 brew "atuin", restart_service: :changed
 # Official Amazon AWS command-line interface
 brew "awscli"
-# Microsoft Azure CLI 2.0
-brew "azure-cli"
 # Bourne-Again SHell, a UNIX command interpreter
 brew "bash"
 # Programmable completion for Bash 4.2+
@@ -158,6 +157,8 @@ brew "poetry"
 brew "postgresql@17", link: true
 # Go support for Google's protocol buffers
 brew "protoc-gen-go"
+# CLI for PlanetScale Database
+brew "pscale"
 # Python interface to Tcl/Tk
 brew "python-tk@3.14"
 # Interpreted, interactive, object-oriented programming language
@@ -208,12 +209,16 @@ brew "zizmor"
 brew "buildkite/buildkite/bk@3"
 # The official CLI for Depot.
 brew "depot/tap/depot"
+# PagerDuty API client and CLI
+brew "matcra587/tap/pagerduty-client", trusted: true
 # Parallel S3 and local filesystem execution tool
 brew "peak/tap/s5cmd"
 # A High-Performance Log, Metrics, and Events Router
 brew "vectordotdev/brew/vector"
 # Android SDK component
 cask "android-platform-tools"
+# Microsoft Azure CLI
+cask "azure-cli"
 # Terminal-based AI coding assistant
 cask "claude-code"
 # Write, edit, and chat about your code with AI
@@ -221,6 +226,8 @@ cask "cursor"
 cask "font-m+-nerd-font"
 # Set of tools to manage resources and applications hosted on Google Cloud
 cask "gcloud-cli"
+# Terminal emulator
+cask "ghostty"
 # Hex editor focussing on speed
 cask "hex-fiend"
 # GameStream client
